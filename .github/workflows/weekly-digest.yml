@@ -15,9 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       discussions: write
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
@@ -29,3 +31,13 @@ jobs:
         run: python3 scripts/weekly_digest.py
         env:
           GITHUB_TOKEN: ${{ github.token }}
+      - name: Commit the posted digest
+        run: |
+          if [ ! -d data/digests ]; then exit 0; fi
+          git add data/digests
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "data: archive weekly digest"
+          git pull --rebase --autostash
+          git push

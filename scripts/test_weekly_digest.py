@@ -176,6 +176,32 @@ class WeeklyDigestTests(unittest.TestCase):
         self.assertTrue(wd.merges_outside_prs(repo(10, merge_rate=wd.MIN_MERGE_RATE)))
         self.assertFalse(wd.merges_outside_prs(repo(10, merge_rate=wd.MIN_MERGE_RATE - 0.01)))
 
+    def test_main_archives_only_the_posted_picks(self):
+        date = dt.date.today().isoformat()
+        chosen = {**issue("a/project", 2, date), "labels": ["good first issue"]}
+        bot = {**issue("b/project", 3, date), "title": "Renovate dependency dashboard"}
+        payload = self.payload(
+            [issue("a/project", 1, date), chosen, bot],
+            {"a/project": repo(100), "b/project": repo(200)},
+        )
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch.object(wd.radar, "DATA_DIR", Path(temp_dir)),
+            patch.object(wd.radar, "read_listed", return_value=payload),
+            patch.object(wd, "GitHub") as github,
+            redirect_stdout(StringIO()),
+        ):
+            request = github.return_value._request
+            request.return_value = {"data": {"createDiscussion": {"discussion": {"url": "https://example.org"}}}}
+            self.assertEqual(wd.main([]), 0)
+            body = request.call_args.args[2]["variables"]["body"]
+            self.assertIn(chosen["url"], body)
+            path = Path(temp_dir) / "digests" / f"{date}.json"
+            saved = json.loads(path.read_text(encoding="utf-8"))
+
+        expected = {key: chosen[key] for key in ("repo", "number", "title", "url", "labels")}
+        self.assertEqual(saved, {"date": date, "issues": [{**expected, "language": "Python"}]})
+
     def test_main_no_fresh_issues(self):
         payload = self.payload([], {})
 
@@ -186,11 +212,13 @@ class WeeklyDigestTests(unittest.TestCase):
             output = StringIO()
 
             with (
+                patch.object(wd.radar, "DATA_DIR", Path(temp_dir)),
                 patch.object(wd.radar, "ISSUES_PATH", issues_path),
                 patch.object(wd, "GitHub") as github,
                 redirect_stdout(output),
             ):
                 result = wd.main([])
+            self.assertFalse((Path(temp_dir) / "digests").exists())
 
         self.assertEqual(result, 0)
         github.assert_not_called()
@@ -214,11 +242,13 @@ class WeeklyDigestTests(unittest.TestCase):
             output = StringIO()
 
             with (
+                patch.object(wd.radar, "DATA_DIR", Path(temp_dir)),
                 patch.object(wd.radar, "ISSUES_PATH", issues_path),
                 patch.object(wd, "GitHub") as github,
                 redirect_stdout(output),
             ):
                 result = wd.main(["--dry-run"])
+            self.assertFalse((Path(temp_dir) / "digests").exists())
 
         self.assertEqual(result, 0)
         github.assert_not_called()

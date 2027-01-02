@@ -1,4 +1,4 @@
-"""Post the week's freshest beginner issues as a Discussion.
+"""Post and archive the week's freshest beginner issues as a Discussion.
 
 Run every Monday by .github/workflows/weekly-digest.yml. Picks up to PICKS
 beginner issues opened in the last week, at most one per project, from projects that merge outside
@@ -97,6 +97,23 @@ def pick(payload: dict, today: dt.date) -> list[dict]:
     return picks
 
 
+def archive(picks: list[dict], payload: dict, today: dt.date) -> None:
+    """Save exactly the posted picks for the digest page and RSS feed."""
+    issues = [
+        {
+            "repo": issue["repo"],
+            "number": issue["number"],
+            "title": issue["title"],
+            "url": issue["url"],
+            "language": payload["repositories"][issue["repo"]]["language"],
+            "labels": issue.get("labels", []),
+        }
+        for issue in picks
+    ]
+    date = today.isoformat()
+    radar.write_json(radar.DATA_DIR / "digests" / f"{date}.json", {"date": date, "issues": issues})
+
+
 def render(picks: list[dict], payload: dict, today: dt.date) -> tuple[str, str]:
     title = f"Fresh beginner issues, week of {today.isoformat()}"
     lines = [
@@ -145,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     variables = {"repo": REPOSITORY_ID, "category": CATEGORY_ID, "title": title, "body": body}
     result = github._request("POST", "https://api.github.com/graphql", {"query": mutation, "variables": variables})
     print(result["data"]["createDiscussion"]["discussion"]["url"])
+    archive(picks, payload, today)
     return 0
 
 
