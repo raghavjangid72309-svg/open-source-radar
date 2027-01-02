@@ -186,7 +186,8 @@ class WeeklyDigestTests(unittest.TestCase):
         )
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            patch.object(wd.radar, "DATA_DIR", Path(temp_dir)),
+            patch.object(wd.radar, "ROOT", Path(temp_dir)),
+            patch.object(wd.radar, "DATA_DIR", Path(temp_dir) / "data"),
             patch.object(wd.radar, "read_listed", return_value=payload),
             patch.object(wd, "GitHub") as github,
             redirect_stdout(StringIO()),
@@ -196,11 +197,14 @@ class WeeklyDigestTests(unittest.TestCase):
             self.assertEqual(wd.main([]), 0)
             body = request.call_args.args[2]["variables"]["body"]
             self.assertIn(chosen["url"], body)
-            path = Path(temp_dir) / "digests" / f"{date}.json"
+            path = Path(temp_dir) / "data" / "digests" / f"{date}.json"
             saved = json.loads(path.read_text(encoding="utf-8"))
+            weeks = wd.radar.load_digests()
 
         expected = {key: chosen[key] for key in ("repo", "number", "title", "url", "labels")}
         self.assertEqual(saved, {"date": date, "issues": [{**expected, "language": "Python"}]})
+        # What the digest page and its feed read back.
+        self.assertEqual(weeks, [(date, saved["issues"])])
 
     def test_main_no_fresh_issues(self):
         payload = self.payload([], {})
