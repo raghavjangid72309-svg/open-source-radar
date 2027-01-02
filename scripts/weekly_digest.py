@@ -24,6 +24,8 @@ REPOSITORY_ID = "R_kgDOUYgCkQ"
 CATEGORY_ID = "DIC_kwDOUYgCkc4DFgJx"  # Announcements
 # Titles bots and empty templates leave behind; they make a poor first impression in a digest.
 BOT_TITLES = re.compile(r"link checker report|dependency dashboard|renovate|broken links?", re.IGNORECASE)
+# Labels for threads to talk in. The site lists them (not_a_task in radar.py), but ten picks a week go to work to do.
+TALK_LABEL = re.compile(r"\b(?:questions?|discussions?|polls?|surveys?)\b")
 
 
 def readable_title(title: str) -> bool:
@@ -73,6 +75,7 @@ def pick(payload: dict, today: dt.date) -> list[dict]:
         and issue["comments"] <= MAX_COMMENTS
         and not issue.get("closed_pr")
         and readable_title(issue["title"])
+        and not any(TALK_LABEL.search(radar.label_key(label)) for label in issue.get("labels", []))
         and merges_outside_prs(repositories[issue["repo"]])
         # Not a pick to start on this week: the team takes you in first.
         and repositories[issue["repo"]].get("pr_access") != "team"

@@ -172,6 +172,26 @@ class WeeklyDigestTests(unittest.TestCase):
         )
         self.assertEqual([item["number"] for item in wd.pick(payload, TODAY)], [1])
 
+    def test_skips_questions_discussions_and_polls(self):
+        # A poll with "enhancement" and "discussion" on it led the picks of 2027-01-02.
+        talk = [
+            "question",
+            "Discussion",
+            "type:question",
+            "needs-discussion",
+            "phase/under_discussion",
+            "Poll",
+            "survey",
+        ]
+        work = ["proposal", "language support", "community", "customer feedback", "pollution", "bug"]
+        issues = [
+            {**issue(f"a/p{number}", number), "labels": ["good first issue", "enhancement", label]}
+            for number, label in enumerate(talk + work)
+        ]
+        payload = self.payload(issues, {item["repo"]: repo(100) for item in issues})
+        picked = [item["labels"][-1] for item in wd.pick(payload, TODAY)]
+        self.assertEqual(sorted(picked), sorted(work))
+
     def test_accepts_project_at_min_merge_rate(self):
         self.assertTrue(wd.merges_outside_prs(repo(10, merge_rate=wd.MIN_MERGE_RATE)))
         self.assertFalse(wd.merges_outside_prs(repo(10, merge_rate=wd.MIN_MERGE_RATE - 0.01)))
